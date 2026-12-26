@@ -682,7 +682,9 @@ class ApiService {
         pollTimer?.cancel();
         reconnectTimer?.cancel();
         await localSub?.cancel();
-        await controller.close();
+        if (!controller.isClosed) {
+          unawaited(controller.close());
+        }
       },
     );
 

@@ -76,7 +76,11 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     final q = (overrideQuery ?? _queryCtrl.text).trim();
     if (q.isEmpty) return;
 
-    await _trackSub?.cancel();
+    final prevSub = _trackSub;
+    _trackSub = null;
+    if (prevSub != null) {
+      await prevSub.cancel();
+    }
     if (!mounted) return;
 
     setState(() {

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -91,32 +93,37 @@ void main() {
 
   testWidgets('OrderTrackingScreen updates live when order status changes',
       (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (MethodCall methodCall) async => Directory.systemTemp.path,
+    );
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final dio = Dio()..httpClientAdapter = _OfflineAdapter();
     final api = ApiService(prefs: prefs, dio: dio);
 
-    final created = await api.createOrder({
-      'customerName': 'Malis Chan',
-      'customerPhone': '012999111',
-      'customerEmail': 'malis@example.com',
-      'shippingAddress': {'province': 'Phnom Penh', 'district': 'Chamkarmon'},
-      'items': [
-        {
-          'productId': 'prod-2',
-          'name': 'Adidas UltraBoost',
-          'size': 41,
-          'color': 'Core Black',
-          'quantity': 1,
-          'price': 125.0,
-        }
-      ],
-      'subtotal': 125.0,
-      'discountAmount': 0.0,
-      'shippingFee': 0.0,
-      'totalAmount': 125.0,
-      'paymentMethod': 'COD',
-    });
+    final created = await tester.runAsync(() => api.createOrder({
+          'customerName': 'Malis Chan',
+          'customerPhone': '012999111',
+          'customerEmail': 'malis@example.com',
+          'shippingAddress': {'province': 'Phnom Penh', 'district': 'Chamkarmon'},
+          'items': [
+            {
+              'productId': 'prod-2',
+              'name': 'Adidas UltraBoost',
+              'size': 41,
+              'color': 'Core Black',
+              'quantity': 1,
+              'price': 125.0,
+            }
+          ],
+          'subtotal': 125.0,
+          'discountAmount': 0.0,
+          'shippingFee': 0.0,
+          'totalAmount': 125.0,
+          'paymentMethod': 'COD',
+        }));
 
     await tester.pumpWidget(
       ProviderScope(
@@ -125,7 +132,7 @@ void main() {
           apiServiceProvider.overrideWithValue(api),
         ],
         child: MaterialApp(
-          home: OrderTrackingScreen(initialQuery: created.id),
+          home: OrderTrackingScreen(initialQuery: created!.id),
         ),
       ),
     );
@@ -136,12 +143,18 @@ void main() {
     expect(find.text('#${created.id}'), findsWidgets);
     expect(find.text('Confirmed'), findsWidgets);
 
-    await api.updateOrderStatus(created.id, 'Delivered',
-        note: 'Delivered to customer');
+    await tester.runAsync(() => api.updateOrderStatus(
+          created.id,
+          'Delivered',
+          note: 'Delivered to customer',
+        ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Delivered'), findsWidgets);
     expect(find.textContaining('Delivered to customer'), findsOneWidget);
-  });
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  }, timeout: const Timeout(Duration(seconds: 15)));
 }
