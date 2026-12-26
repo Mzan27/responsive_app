@@ -1,0 +1,434 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures
+    // derived from lib/core/models/models.dart and lib/core/network/api_service.dart:
+    //
+    // Collection: products
+    // Document ID: prod-{timestamp} or custom product slug
+    // Fields:
+    //   - id: string (required, immutable, 1..100 chars)
+    //   - name: string (required, 1..200 chars)
+    //   - khmerName: string (optional, 0..200 chars)
+    //   - brand: string (required, 1..100 chars)
+    //   - category: string (required, 1..100 chars)
+    //   - price: number (required, >= 0, <= 100000)
+    //   - originalPrice: number (optional, >= 0, <= 100000)
+    //   - discountPercent: int (optional, 0..100)
+    //   - rating: number (optional, 0..5)
+    //   - reviewCount: int (optional, >= 0)
+    //   - stock: int (required, >= 0, <= 1000000)
+    //   - isFeatured: bool (optional)
+    //   - isNewArrival: bool (optional)
+    //   - badge: string (optional, 0..50 chars)
+    //   - sizes: list of ints (optional, max 30 items)
+    //   - colors: list of strings (optional, max 30 items)
+    //   - material: string (optional, 0..200 chars)
+    //   - gender: string (optional, 'Men'|'Women'|'Unisex'|'Kids')
+    //   - description: string (optional, 0..5000 chars)
+    //   - images: list of strings (optional, max 20 items)
+    //   - colorImages: map (optional, max 30 keys)
+    //   - isDeleted: bool (optional)
+    //   - createdAt: string (optional, immutable, ISO-8601)
+    //   - updatedAt: string (optional, ISO-8601)
+    //   - deletedAt: string (optional, ISO-8601)
+    //
+    // Collection: categories
+    // Document ID: category id
+    // Fields:
+    //   - id: string (required, immutable, 1..100 chars)
+    //   - name: string (required, 1..100 chars)
+    //   - khmerName: string (optional, 0..100 chars)
+    //   - icon: string (optional, 0..100 chars)
+    //   - description: string (optional, 0..500 chars)
+    //
+    // Collection: brands
+    // Document ID: brand id
+    // Fields:
+    //   - id: string (required, immutable, 1..100 chars)
+    //   - name: string (required, 1..100 chars)
+    //   - logo: string (optional, 0..500 chars)
+    //
+    // Collection: reviews
+    // Document ID: rev-{timestamp}
+    // Fields:
+    //   - id: string (required, immutable, 1..100 chars)
+    //   - uid: string (optional, immutable, matches creator auth.uid)
+    //   - productId: string (required, immutable, 1..100 chars)
+    //   - customerName: string (required, 1..100 chars)
+    //   - rating: int (required, 1..5)
+    //   - comment: string (required, 1..2000 chars)
+    //   - status: string (optional, 'Approved'|'Pending'|'Rejected')
+    //   - date: string (optional, 0..30 chars)
+    //   - isDeleted: bool (optional)
+    //   - createdAt: string (optional, immutable, ISO-8601)
+    //
+    // Collection: coupons
+    // Document ID: UPPERCASE coupon code (e.g., STEPUP10)
+    // Fields:
+    //   - code: string (required, immutable, 1..50 chars)
+    //   - type: string (optional, 'percentage'|'fixed'|'shipping')
+    //   - discountType: string (required, 'percentage'|'fixed'|'shipping')
+    //   - discount: number (optional, >= 0, <= 100000)
+    //   - discountValue: number (required, >= 0, <= 100000)
+    //   - minSpend: number (optional, >= 0, <= 1000000)
+    //   - description: string (optional, 0..500 chars)
+    //   - active: bool (optional)
+    //   - isDeleted: bool (optional)
+    //   - createdAt: string (optional, immutable, ISO-8601)
+    //
+    // Collection: orders (CONTAINS PII - strictly owner or admin only)
+    // Document ID: auto-generated or ORD-{date}-{rand}
+    // Fields:
+    //   - uid: string (required, immutable, matches creator auth.uid)
+    //   - orderNumber: string (required, immutable, 1..100 chars)
+    //   - trackingNumber: string (required, immutable, 1..100 chars)
+    //   - customerName: string (required, 1..100 chars)
+    //   - customerPhone: string (required, 1..30 chars)
+    //   - customerEmail: string (optional, valid email, <= 150 chars)
+    //   - shippingAddress: map (required, max 10 keys)
+    //   - province: string (optional, 0..100 chars)
+    //   - district: string (optional, 0..100 chars)
+    //   - streetAddress: string (optional, 0..300 chars)
+    //   - items: list (required, 1..50 items)
+    //   - subtotal: number (required, >= 0, <= 1000000)
+    //   - discountAmount: number (required, >= 0, <= 1000000)
+    //   - shippingFee: number (required, >= 0, <= 10000)
+    //   - totalAmount: number (required, >= 0, <= 1000000)
+    //   - paymentMethod: string (required, 'KHQR'|'COD'|'ABA'|'Card')
+    //   - paymentStatus: string (required, 'Paid'|'Pending'|'Failed'|'Refunded')
+    //   - status: string (required, 'Confirmed'|'Processing'|'Shipped'|'Delivered'|'Cancelled')
+    //   - orderStatus: string (required, 'Confirmed'|'Processing'|'Shipped'|'Delivered'|'Cancelled')
+    //   - couponCode: string (optional, 0..50 chars)
+    //   - notes: string (optional, 0..1000 chars)
+    //   - telegramNotified: bool (optional)
+    //   - telegramStatus: string (optional, 0..300 chars)
+    //   - statusTimeline: list (optional, max 30 items)
+    //   - isDeleted: bool (optional)
+    //   - createdAt: string (required, immutable, ISO-8601)
+    //   - updatedAt: string (required, ISO-8601)
+    //   - deletedAt: string (optional, ISO-8601)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'admin' ||
+        request.auth.token.admin == true ||
+        (
+          request.auth.token.email == 'chhoyyeanseou5@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() &&
+        'uid' in resource.data &&
+        request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 150 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() <= 40 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isValidOptionalDateString(field) {
+      return !(field in request.resource.data) ||
+        isValidDateString(request.resource.data[field]);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidProduct(data) {
+      let allowed = [
+        'id', 'name', 'khmerName', 'brand', 'category', 'price', 'originalPrice',
+        'discountPercent', 'rating', 'reviewCount', 'stock', 'isFeatured',
+        'isNewArrival', 'badge', 'sizes', 'colors', 'material', 'gender',
+        'description', 'images', 'colorImages', 'isDeleted', 'createdAt',
+        'updatedAt', 'deletedAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(['id', 'name', 'brand', 'category', 'price', 'stock']) &&
+        validStringLength('id', 1, 100) &&
+        validStringLength('name', 1, 200) &&
+        isValidOptionalString('khmerName', 0, 200) &&
+        validStringLength('brand', 1, 100) &&
+        validStringLength('category', 1, 100) &&
+        data.price is number && data.price >= 0 && data.price <= 100000 &&
+        (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 100000)) &&
+        (!('discountPercent' in data) || (data.discountPercent is int && data.discountPercent >= 0 && data.discountPercent <= 100)) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('reviewCount' in data) || (data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000)) &&
+        data.stock is int && data.stock >= 0 && data.stock <= 1000000 &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
+        (!('isNewArrival' in data) || data.isNewArrival is bool) &&
+        isValidOptionalString('badge', 0, 50) &&
+        (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 30)) &&
+        (!('colors' in data) || (data.colors is list && data.colors.size() <= 30)) &&
+        isValidOptionalString('material', 0, 200) &&
+        (!('gender' in data) || data.gender in ['Men', 'Women', 'Unisex', 'Kids']) &&
+        isValidOptionalString('description', 0, 5000) &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 20)) &&
+        (!('colorImages' in data) || (data.colorImages is map && data.colorImages.size() <= 30)) &&
+        (!('isDeleted' in data) || data.isDeleted is bool) &&
+        isValidOptionalDateString('createdAt') &&
+        isValidOptionalDateString('updatedAt') &&
+        isValidOptionalDateString('deletedAt');
+    }
+
+    function isValidCategory(data) {
+      let allowed = ['id', 'name', 'khmerName', 'icon', 'description'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(['id', 'name']) &&
+        validStringLength('id', 1, 100) &&
+        validStringLength('name', 1, 100) &&
+        isValidOptionalString('khmerName', 0, 100) &&
+        isValidOptionalString('icon', 0, 100) &&
+        isValidOptionalString('description', 0, 500);
+    }
+
+    function isValidBrand(data) {
+      let allowed = ['id', 'name', 'logo'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(['id', 'name']) &&
+        validStringLength('id', 1, 100) &&
+        validStringLength('name', 1, 100) &&
+        isValidOptionalString('logo', 0, 500);
+    }
+
+    function isValidReview(data) {
+      let allowed = [
+        'id', 'uid', 'productId', 'customerName', 'rating',
+        'comment', 'status', 'date', 'isDeleted', 'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(['id', 'productId', 'customerName', 'rating', 'comment']) &&
+        validStringLength('id', 1, 100) &&
+        validStringLength('productId', 1, 100) &&
+        validStringLength('customerName', 1, 100) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        validStringLength('comment', 1, 2000) &&
+        (!('status' in data) || data.status in ['Approved', 'Pending', 'Rejected']) &&
+        isValidOptionalString('date', 0, 30) &&
+        (!('isDeleted' in data) || data.isDeleted is bool) &&
+        isValidOptionalDateString('createdAt');
+    }
+
+    function isValidCoupon(data) {
+      let allowed = [
+        'code', 'type', 'discountType', 'discount', 'discountValue',
+        'minSpend', 'description', 'active', 'isDeleted', 'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(['code', 'discountType', 'discountValue']) &&
+        validStringLength('code', 1, 50) &&
+        (!('type' in data) || data.type in ['percentage', 'fixed', 'shipping']) &&
+        data.discountType in ['percentage', 'fixed', 'shipping'] &&
+        (!('discount' in data) || (data.discount is number && data.discount >= 0 && data.discount <= 100000)) &&
+        data.discountValue is number && data.discountValue >= 0 && data.discountValue <= 100000 &&
+        (!('minSpend' in data) || (data.minSpend is number && data.minSpend >= 0 && data.minSpend <= 1000000)) &&
+        isValidOptionalString('description', 0, 500) &&
+        (!('active' in data) || data.active is bool) &&
+        (!('isDeleted' in data) || data.isDeleted is bool) &&
+        isValidOptionalDateString('createdAt');
+    }
+
+    function isValidOrder(data) {
+      let allowed = [
+        'uid', 'orderNumber', 'trackingNumber', 'customerName', 'customerPhone',
+        'customerEmail', 'shippingAddress', 'province', 'district', 'streetAddress',
+        'items', 'subtotal', 'discountAmount', 'shippingFee', 'totalAmount',
+        'paymentMethod', 'paymentStatus', 'status', 'orderStatus', 'couponCode',
+        'notes', 'telegramNotified', 'telegramStatus', 'statusTimeline',
+        'isDeleted', 'createdAt', 'updatedAt', 'deletedAt'
+      ];
+      let validStatuses = ['Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields([
+          'uid', 'orderNumber', 'trackingNumber', 'customerName', 'customerPhone',
+          'shippingAddress', 'items', 'subtotal', 'discountAmount', 'shippingFee',
+          'totalAmount', 'paymentMethod', 'paymentStatus', 'status', 'orderStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        validStringLength('uid', 1, 128) &&
+        validStringLength('orderNumber', 1, 100) &&
+        validStringLength('trackingNumber', 1, 100) &&
+        validStringLength('customerName', 1, 100) &&
+        validStringLength('customerPhone', 1, 30) &&
+        (!('customerEmail' in data) || data.customerEmail == '' || isValidEmail(data.customerEmail)) &&
+        data.shippingAddress is map && data.shippingAddress.size() <= 10 &&
+        isValidOptionalString('province', 0, 100) &&
+        isValidOptionalString('district', 0, 100) &&
+        isValidOptionalString('streetAddress', 0, 300) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+        data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 1000000 &&
+        data.discountAmount is number && data.discountAmount >= 0 && data.discountAmount <= 1000000 &&
+        data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 10000 &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000 &&
+        data.paymentMethod in ['KHQR', 'COD', 'ABA', 'Card'] &&
+        data.paymentStatus in ['Paid', 'Pending', 'Failed', 'Refunded'] &&
+        data.status in validStatuses &&
+        data.orderStatus in validStatuses &&
+        isValidOptionalString('couponCode', 0, 50) &&
+        isValidOptionalString('notes', 0, 1000) &&
+        (!('telegramNotified' in data) || data.telegramNotified is bool) &&
+        isValidOptionalString('telegramStatus', 0, 300) &&
+        (!('statusTimeline' in data) || (data.statusTimeline is list && data.statusTimeline.size() <= 30)) &&
+        (!('isDeleted' in data) || data.isDeleted is bool) &&
+        isValidDateString(data.createdAt) &&
+        isValidDateString(data.updatedAt) &&
+        isValidOptionalDateString('deletedAt');
+    }
+
+    function isValidOrderStatusTransition() {
+      let prev = resource.data.orderStatus;
+      let next = request.resource.data.orderStatus;
+      return next == prev ||
+        (prev == 'Confirmed' && next in ['Processing', 'Shipped', 'Cancelled']) ||
+        (prev == 'Processing' && next in ['Shipped', 'Cancelled']) ||
+        (prev == 'Shipped' && next in ['Delivered', 'Cancelled']);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Products catalog (authenticated read, admin write)
+    match /products/{productId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidProduct(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidProduct(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Categories (authenticated read, admin write)
+    match /categories/{categoryId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidCategory(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidCategory(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id']);
+      allow delete: if isAdmin();
+    }
+
+    // Brands (authenticated read, admin write)
+    match /brands/{brandId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidBrand(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidBrand(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id']);
+      allow delete: if isAdmin();
+    }
+
+    // Product Reviews (authenticated read/create, owner or admin update/delete)
+    match /reviews/{reviewId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        isValidReview(request.resource.data) &&
+        uidUnchanged() &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'Approved' || isAdmin());
+      allow update: if (isAdmin() || isDocOwner()) &&
+        isValidReview(request.resource.data) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['id', 'productId', 'createdAt']) &&
+        (isAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'isDeleted']));
+      allow delete: if isAdmin() || isDocOwner();
+    }
+
+    // Coupons (authenticated read for checkout validation, admin write)
+    match /coupons/{couponId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidCoupon(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidCoupon(request.resource.data) &&
+        areImmutableFieldsUnchanged(['code', 'createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Orders (STRICT PII: only owning user or admin can read; admin updates status)
+    match /orders/{orderId} {
+      allow read: if isAdmin() || isDocOwner();
+      allow create: if isAuthenticated() &&
+        isValidOrder(request.resource.data) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'Confirmed' &&
+        request.resource.data.orderStatus == 'Confirmed';
+      allow update: if isAdmin() &&
+        isValidOrder(request.resource.data) &&
+        areImmutableFieldsUnchanged(['uid', 'orderNumber', 'trackingNumber', 'createdAt']) &&
+        isValidOrderStatusTransition();
+      allow delete: if isAdmin();
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
